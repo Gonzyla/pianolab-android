@@ -77,6 +77,9 @@ button{touch-action:manipulation}
 .white.good{background:linear-gradient(#d4fbe8,#34d399)}
 @keyframes pulse{50%{filter:brightness(1.12)}}
 input[type=range]{accent-color:var(--pink)}
+[hidden]{display:none!important}
+#updbar{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;background:linear-gradient(90deg,#4c1d95,#be185d);padding:8px 14px;font-weight:600}
+#updbar .btn{background:#fff;color:#4c1d95;border:0;padding:6px 14px}
 .path{position:relative;margin-top:6px}
 .stage{margin-bottom:10px}
 .stage h2{font-size:15px;letter-spacing:.5px;color:var(--cy);margin:18px 0 10px 46px;text-transform:uppercase}
@@ -102,6 +105,7 @@ input[type=range]{accent-color:var(--pink)}
   <button class="btn" id="mute"></button>
   <div id="xp"></div>
 </header>
+<div id="updbar" role="status" hidden><span id="updtxt"></span><button class="btn pri" id="updbtn">⬆ Actualizar</button></div>
 <section id="view"></section>
 <div id="dock">
   <div class="opts">
@@ -535,6 +539,26 @@ $('#view').addEventListener('click',e=>{
     case'earref':playOne('C4');break;
   }
 });
+/* ───────── Actualizaciones ───────── */
+const APP_VERSION='1.1',REPO='Gonzyla/pianolab-android';
+let updUrl=null;
+const vnum=v=>String(v).replace(/^v/,'').split('.').map(Number);
+function newer(a,b){a=vnum(a);b=vnum(b);for(let i=0;i<3;i++){const d=(a[i]||0)-(b[i]||0);if(d)return d>0}return false}
+async function checkUpdate(){
+  try{
+    const r=await fetch('https://api.github.com/repos/'+REPO+'/releases/latest',{cache:'no-store'});
+    if(!r.ok)return;
+    const j=await r.json(),a=(j.assets||[]).find(x=>/\.apk$/i.test(x.name));
+    if(a&&newer(j.tag_name,APP_VERSION)){
+      updUrl=a.browser_download_url;
+      $('#updtxt').textContent='🎉 Hay una nueva versión de PianoLab ('+j.tag_name+')';
+      $('#updbar').hidden=false;
+    }else $('#updbar').hidden=true;
+  }catch(e){/* sin internet: no pasa nada */}
+}
+$('#updbtn').onclick=()=>{if(updUrl)location.href=updUrl};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+checkUpdate();
 updateXP();showLessons();
 </script>
 </body>
