@@ -77,6 +77,17 @@ button{touch-action:manipulation}
 .white.good{background:linear-gradient(#d4fbe8,#34d399)}
 @keyframes pulse{50%{filter:brightness(1.12)}}
 input[type=range]{accent-color:var(--pink)}
+.path{position:relative;margin-top:6px}
+.stage{margin-bottom:10px}
+.stage h2{font-size:15px;letter-spacing:.5px;color:var(--cy);margin:18px 0 10px 46px;text-transform:uppercase}
+.lnode{position:relative;padding-left:46px;margin-bottom:12px}
+.lnode::before{content:"";position:absolute;left:17px;top:0;bottom:-14px;width:3px;background:#3b3180}
+.lnode .dot{position:absolute;left:0;top:14px;width:38px;height:38px;border-radius:50%;background:var(--card2);border:3px solid #3b3180;display:flex;align-items:center;justify-content:center;font-weight:800;z-index:1}
+.lnode.done .dot{background:var(--ok);border-color:var(--ok);color:#06281c}
+.lnode.now .dot{background:linear-gradient(135deg,var(--vio),var(--pink));border-color:var(--pink);animation:pulse 1.2s infinite}
+.lnode.lock{opacity:.55}.lnode.lock .lcard{cursor:default}.lnode.lock .lcard:hover{transform:none;border-color:#31287a}
+.badge{font-size:11px;background:var(--pink);color:#fff;border-radius:999px;padding:2px 8px;vertical-align:middle;margin-left:6px}
+.lnode.now .lcard{border-color:var(--pink)}
 </style>
 </head>
 <body>
@@ -310,7 +321,7 @@ chordLesson('crimen','Crimen (acordes)','Gustavo Cerati · Mi mayor. Acordes pri
 let LESSONS=BASE.slice();
 function loadCustom(){
   const c=store.get().custom||[];
-  LESSONS=BASE.concat(c.map((s,i)=>({id:'c'+s.t+i,title:s.t,desc:'Mi canción · '+(s.m==='chord'?'acordes':'notas'),
+  LESSONS=BASE.concat(c.map((s,i)=>({custom:true,id:'c'+s.t+i,title:s.t,desc:'Mi canción · '+(s.m==='chord'?'acordes':'notas'),
     steps:s.l.map((ln,k)=>s.m==='chord'
       ?{mode:'chord',mel:ln,text:'Acorde '+(k+1)+': <b>'+ln.split(/\s+/).map(es).join(' + ')+'</b>. Tócalas juntas.'}
       :{mode:'seq',mel:ln,text:'Frase '+(k+1)+' de ${s.l.length}'.replace('${s.l.length}',s.l.length)+'. Sigue las teclas rosadas.'})})));
@@ -318,7 +329,7 @@ function loadCustom(){
 loadCustom();
 let tab='lessons',L=null,tempo=80;
 function showMine(){
-  L=null;clearTargets();stopDemo();
+  L=null;clearTargets();stopDemo();updateDock();
   const c=store.get().custom||[];
   $('#view').innerHTML=`<div class="card"><h3 style="margin-top:0">➕ Agregar mi canción</h3>
     <p style="color:var(--mut);font-size:14px">Copia las notas desde una partitura o tutorial que tengas. Notas entre <b>C4</b> y <b>C6</b> (C=Do, D=Re, E=Mi, F=Fa, G=Sol, A=La, B=Si; <b>#</b> = negra), ej: <code>E4 G#4 B4:2</code> (<code>:2</code> = dura 2 tiempos). <b>Una línea = una frase</b> (modo notas) o <b>un acorde</b> (modo acordes: sus notas separadas por espacio).</p>
@@ -344,15 +355,35 @@ function saveSong(){
 function totalStars(){const p=store.get().p||{};return Object.values(p).reduce((a,b)=>a+b,0)}
 function updateXP(){$('#xp').textContent='⭐ '+totalStars()+' / '+LESSONS.length*3}
 
+const STAGES=[
+  ['Etapa 1 · Primeros pasos',['teclado','cinco']],
+  ['Etapa 2 · Tu primera melodía',['oda','negras']],
+  ['Etapa 3 · Canciones y acordes',['cumple','acordes']],
+  ['Etapa 4 · Desafío',['elisa']],
+  ['Etapa 5 · Canciones que te gustan',['bmtl','crimen']]];
+function updateDock(){$('#dock').style.display=(tab==='free'||(tab==='lessons'&&L&&!L.done))?'':'none'}
+function unlocked(i){
+  const st=store.get(),p=st.p||{},l=LESSONS[i];
+  if(st.all||l.custom||i===0)return true;
+  if(l.id==='bmtl'||l.id==='crimen')return !!p.acordes;
+  return !!p[LESSONS[i-1].id];
+}
 function showLessons(){
-  L=null;clearTargets();stopDemo();
-  const p=store.get().p||{};
-  $('#view').innerHTML='<p style="color:var(--mut)">Elige una lección. Te recomiendo ir en orden. Cada lección da hasta 3 estrellas según cuántos errores tengas.</p><div class="grid">'+
-    LESSONS.map((l,i)=>`<div class="card lcard" data-open="${i}"><div class="n">LECCIÓN ${i+1}</div><h3>${l.title}</h3><p>${l.desc}</p><div class="stars">${stars(p[l.id]||0)}</div></div>`).join('')+'</div>';
+  L=null;clearTargets();stopDemo();updateDock();
+  const st=store.get(),p=st.p||{};
+  const stages=STAGES.concat(LESSONS.some(l=>l.custom)?[['Mis canciones',LESSONS.filter(l=>l.custom).map(l=>l.id)]]:[]);
+  const nextI=LESSONS.findIndex((l,i)=>!l.custom&&unlocked(i)&&!p[l.id]);
+  $('#view').innerHTML='<p style="color:var(--mut)">Tu itinerario: avanza en orden y desbloquea cada lección al terminar la anterior. Cada una da hasta 3 estrellas.</p><div class="path">'+
+    stages.map(([t,ids])=>`<div class="stage"><h2>${t}</h2>`+ids.map(id=>{
+      const i=LESSONS.findIndex(l=>l.id===id),l=LESSONS[i],s=p[id]||0,ok=unlocked(i);
+      const dot=!ok?'🔒':s?'✓':i+1;
+      return `<div class="lnode ${ok?'':'lock'} ${i===nextI?'now':''} ${s?'done':''}"><span class="dot">${dot}</span>
+        <div class="card lcard" ${ok?`data-open="${i}"`:''}><h3>${l.title}${i===nextI?' <span class="badge">Continúa aquí</span>':''}</h3><p>${ok?l.desc:'Termina la lección anterior para desbloquearla.'}</p>${ok?`<div class="stars">${stars(s)}</div>`:''}</div></div>`}).join('')+'</div>').join('')+
+    `</div><p style="text-align:center"><button class="btn ghost" data-act="unlockall">${st.all?'🔒 Volver a bloquear lecciones':'🔓 Desbloquear todas las lecciones'}</button></p>`;
 }
 function openLesson(i){
   L={i,si:0,idx:0,got:{},mist:0,smist:0,hint:false,done:false};
-  stopDemo();renderLesson();
+  stopDemo();updateDock();renderLesson();
 }
 const curStep=()=>LESSONS[L.i].steps[L.si];
 function clearTargets(){Object.values(keyEls).forEach(e=>e.classList.remove('target'))}
@@ -397,7 +428,7 @@ function stepDone(){
   },650);
 }
 function finishLesson(){
-  L.done=true;const lesson=LESSONS[L.i];
+  L.done=true;updateDock();const lesson=LESSONS[L.i];
   const n=L.mist===0?3:L.mist<=4?2:1;
   const st=store.get();st.p=st.p||{};st.p[lesson.id]=Math.max(st.p[lesson.id]||0,n);store.set(st);updateXP();
   const msgs=['Terminaste, ¡sigue practicando!','¡Muy bien!','¡Perfecto, sin errores!'];
@@ -437,7 +468,7 @@ function lessonNote(note){
 const EAR_ALL=['C','E','G','D','F','A','B'];
 let ear={cur:null,streak:0,best:0,lvl:3,lock:false};
 function showEar(){
-  L=null;clearTargets();stopDemo();
+  L=null;clearTargets();stopDemo();updateDock();
   ear.best=store.get().ear||0;ear.streak=0;
   renderEar('Escucha la nota y elige cuál es. Empezamos con 3 notas; cada 5 aciertos se suma una más.');
   setTimeout(()=>{if(tab==='ear')nextEar()},300);
@@ -473,7 +504,7 @@ function guessEar(p,btn){
 
 /* ───────── Piano libre ───────── */
 function showFree(){
-  L=null;clearTargets();stopDemo();
+  L=null;clearTargets();stopDemo();updateDock();
   $('#view').innerHTML='<div class="card"><p class="stepText">Piano libre: toca lo que quieras (mouse, pantalla táctil o el teclado del computador).</p><div class="big" id="now">—</div><p style="color:var(--mut);text-align:center">La última nota que tocaste</p></div>';
 }
 
@@ -492,6 +523,7 @@ $('#view').addEventListener('click',e=>{
   const ebtn=e.target.closest('[data-ear]');if(ebtn){guessEar(ebtn.dataset.ear,ebtn);return}
   const a=e.target.closest('[data-act]');if(!a)return;
   switch(a.dataset.act){
+    case'unlockall':{const s2=store.get();s2.all=!s2.all;store.set(s2);showLessons();break}
     case'savesong':saveSong();break;
     case'delsong':{const st=store.get();st.custom.splice(+a.dataset.i,1);store.set(st);loadCustom();updateXP();showMine();break}
     case'back':showLessons();break;
