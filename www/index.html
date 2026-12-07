@@ -509,6 +509,7 @@ function refreshTargets(){
   const s=curStep();if(s.mode==='any')return;
   if(s.quiz&&!L.hint)return;
   const mel=parse(s.mel);
+  if(s.mode==='seq'&&L.idx>=mel.length)return;
   const tg=s.mode==='chord'?mel.filter(x=>!(x.n in L.got)).map(x=>x.n):[mel[L.idx].n];
   tg.forEach(t=>Object.keys(keyEls).forEach(n=>{if(matches(t,n))keyEls[n].classList.add('target')}));
   const first=document.querySelector('.key.target');
@@ -568,6 +569,7 @@ function lessonNote(note){
   const s=curStep();
   if(s.mode==='any'){flash(note,'good');if(!s.show)stepDone();return}
   const mel=parse(s.mel);
+  if(s.mode==='seq'&&L.idx>=mel.length)return;
   if(s.mode==='seq'){
     if(matches(mel[L.idx].n,note)){
       flash(note,'good');L.idx++;
@@ -630,7 +632,7 @@ function showFree(){
 
 /* ───────── Router y eventos ───────── */
 function onNote(note){
-  if(tab==='lessons')lessonNote(note);
+  if(tab==='lessons'||tab==='read')lessonNote(note);
   else if(tab==='free'){const n=$('#now');if(n)n.textContent=es(note)+' ('+note+')'}
 }
 function setTab(t){
@@ -657,7 +659,7 @@ $('#view').addEventListener('click',e=>{
   }
 });
 /* ───────── Actualizaciones ───────── */
-const APP_VERSION='1.3',REPO='Gonzyla/pianolab-android';
+const APP_VERSION='1.4',REPO='Gonzyla/pianolab-android';
 let updUrl=null;
 const vnum=v=>String(v).replace(/^v/,'').split('.').map(Number);
 function newer(a,b){a=vnum(a);b=vnum(b);for(let i=0;i<3;i++){const d=(a[i]||0)-(b[i]||0);if(d)return d>0}return false}
