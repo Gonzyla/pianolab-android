@@ -78,6 +78,9 @@ button{touch-action:manipulation}
 @keyframes pulse{50%{filter:brightness(1.12)}}
 input[type=range]{accent-color:var(--pink)}
 [hidden]{display:none!important}
+.staffwrap{overflow-x:auto;background:#fbf9ff;border-radius:12px;padding:4px 6px;margin:10px 0;-webkit-overflow-scrolling:touch}
+.staffwrap svg{display:block}
+.sl{stroke:#6b6490;stroke-width:1.3}
 #updbar{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;background:linear-gradient(90deg,#4c1d95,#be185d);padding:8px 14px;font-weight:600}
 #updbar .btn{background:#fff;color:#4c1d95;border:0;padding:6px 14px}
 .path{position:relative;margin-top:6px}
@@ -98,6 +101,7 @@ input[type=range]{accent-color:var(--pink)}
   <h1>🎹 <span>PianoLab</span></h1>
   <nav>
     <button data-tab="lessons" class="on">Lecciones</button>
+    <button data-tab="read">Leer partituras</button>
     <button data-tab="ear">Juego de oído</button>
     <button data-tab="free">Piano libre</button>
     <button data-tab="mine">Mis canciones</button>
@@ -322,10 +326,98 @@ chordLesson('crimen','Crimen (acordes)','Gustavo Cerati · Mi mayor. Acordes pri
   ['Repite el bloque',['E','C','D','G7','A','F7','B']],
   ['Cambio',['F7','B','C7','Am','G7','F7','G7','F7','E']],
   ['Final',['E','A','B','E','G7','A','B','C7','Am','C7']]]);
-let LESSONS=BASE.slice();
+/* ───────── Partituras ───────── */
+const INK='#1a1330',DONE='#10b981',CUR='#e11d74';
+const CLEF='<path d="M7 15 C12 -4 20 -22 16 -38 C14 -48 9 -52 7 -46 C5 -40 10 -30 16 -22 C26 -9 28 4 14 4 C2 4 0 -10 10 -14 C18 -17 24 -8 18 -3 C14 0 9 -3 11 -8 M7 15 C7 20 1 21 1 16" fill="none" stroke="'+INK+'" stroke-width="2.2" stroke-linecap="round"/>';
+function staffSVG(cols,state){
+  const s=10,gap=38,x0=64,W=x0+cols.length*gap+16,bY=100,H=135;
+  const idxOf=n=>{const m=/^([A-G])#?(\d)$/.exec(n);return +m[2]*7+'CDEFGAB'.indexOf(m[1])};
+  const yOf=i=>bY-(i-30)*s/2;
+  let g='',curX=0;
+  for(let k=0;k<5;k++){const y=bY-k*s;g+=`<line x1="4" x2="${W-4}" y1="${y}" y2="${y}" class="sl"/>`}
+  g+=`<g transform="translate(26 ${bY})">${CLEF}</g>`;
+  cols.forEach((col,k)=>{
+    const x=x0+k*gap+gap/2;
+    col.forEach((nt,j)=>{
+      const st=state?state(k,j):'',c=st==='done'?DONE:st==='cur'?CUR:INK;
+      if(st==='cur'&&!curX)curX=x;
+      const i=idxOf(nt.n),y=yOf(i);
+      const base=nt.b===3?2:nt.b===1.5?1:nt.b===.75?.5:nt.b===.25?.25:nt.b;
+      const dotted=nt.b===3||nt.b===1.5||nt.b===.75;
+      for(let t=28;t>=i;t-=2)g+=`<line x1="${x-10}" x2="${x+10}" y1="${yOf(t)}" y2="${yOf(t)}" class="sl"/>`;
+      for(let t=40;t<=i;t+=2)g+=`<line x1="${x-10}" x2="${x+10}" y1="${yOf(t)}" y2="${yOf(t)}" class="sl"/>`;
+      if(nt.n.includes('#'))g+=`<text x="${x-17}" y="${y+5}" font-size="16" fill="${c}" font-family="system-ui,sans-serif">♯</text>`;
+      const hollow=base>=2;
+      g+=`<ellipse cx="${x}" cy="${y}" rx="6.2" ry="4.6" transform="rotate(-20 ${x} ${y})" fill="${hollow?'#fbf9ff':c}" stroke="${c}" stroke-width="1.6"/>`;
+      if(base<4&&cols[k].length===1){
+        const up=i<34,sx=up?x+5.6:x-5.6,ey=up?y-32:y+32;
+        g+=`<line x1="${sx}" x2="${sx}" y1="${y}" y2="${ey}" stroke="${c}" stroke-width="1.6"/>`;
+        for(let f=0;base<=.5&&f<(base<=.25?2:1);f++){
+          const fy=up?ey+f*7:ey-f*7;
+          g+=`<path d="M${sx} ${fy} q10 ${up?6:-6} 6 ${up?16:-16}" fill="none" stroke="${c}" stroke-width="2"/>`;
+        }
+      }
+      if(dotted)g+=`<circle cx="${x+11}" cy="${i%2===0?y-4:y}" r="1.8" fill="${c}"/>`;
+    });
+  });
+  return `<div class="staffwrap" data-cx="${curX}"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}</svg></div>`;
+}
+function stepStaff(s){
+  const src=s.show||s.mel;
+  if(!(s.show||s.staff||(!s.quiz&&s.mode!=='any')))return '';
+  if(!src||!/\d/.test(src.split(/\s+/)[0]))return '';
+  const mel=parse(src);
+  if(s.mode==='chord')return staffSVG([mel],(k,j)=>mel[j].n in L.got?'done':'');
+  return staffSVG(mel.map(x=>[x]),s.show?null:(k)=>k<L.idx?'done':k===L.idx?'cur':'');
+}
+const rq=(mel,text)=>({mode:'seq',quiz:true,staff:true,mel,text});
+const RBASE=[
+{kind:'read',id:'pentagrama',title:'El pentagrama y la clave de sol',desc:'Líneas, espacios y cómo suben las notas.',steps:[
+  {mode:'any',show:'E4 G4 B4 D5 F5',text:'El <b>pentagrama</b> tiene <b>5 líneas</b>, que se cuentan de abajo hacia arriba. La <b>clave de sol</b> del inicio marca que la 2ª línea es Sol. Las notas sobre las líneas son <b>Mi, Sol, Si, Re, Fa</b>.'},
+  {mode:'any',show:'F4 A4 C5 E5',text:'Las notas en los <b>espacios</b> (entre las líneas) son, de abajo hacia arriba: <b>Fa, La, Do, Mi</b>.'},
+  {mode:'seq',mel:'C4 D4 E4 F4 G4 A4 B4 C5',text:'Mientras más <b>arriba</b> está la nota, más <b>agudo</b> suena. Lee de izquierda a derecha y toca: Do Re Mi Fa Sol La Si Do.'}]},
+{kind:'read',id:'lineas',title:'Notas en las líneas',desc:'Mi, Sol, Si, Re, Fa: reconócelas al verlas.',steps:[
+  rq('E4','¿Qué nota es? Búscala en el piano y tócala. <i>(Primera línea de abajo)</i>'),
+  rq('G4','¿Qué nota es? Búscala y tócala.'),
+  rq('B4','¿Qué nota es? Búscala y tócala.'),
+  rq('D5','¿Qué nota es? Búscala y tócala.'),
+  rq('F5','¿Qué nota es? Búscala y tócala.'),
+  rq('E4 G4 B4 D5 F5','Ahora lee las 5 notas de las líneas, en orden, y tócalas.')]},
+{kind:'read',id:'espacios',title:'Notas en los espacios',desc:'Fa, La, Do, Mi entre las líneas.',steps:[
+  rq('F4','¿Qué nota es? Está en el primer espacio.'),
+  rq('A4','¿Qué nota es? Búscala y tócala.'),
+  rq('C5','¿Qué nota es? Búscala y tócala.'),
+  rq('E5','¿Qué nota es? Búscala y tócala.'),
+  rq('F4 A4 C5 E5 C5 A4 F4','Lee y toca: sube y baja por los espacios.')]},
+{kind:'read',id:'bajo',title:'Do central y notas cercanas',desc:'Notas con rayitas extra y bajo la primera línea.',steps:[
+  rq('C4','Esta nota tiene una rayita propia debajo del pentagrama: es el <b>Do central</b>. Tócalo.'),
+  rq('D4','¿Qué nota es? Está justo debajo de la primera línea.'),
+  rq('A4','¿Qué nota es? Búscala y tócala.'),
+  rq('B4','¿Qué nota es? Búscala y tócala.'),
+  rq('C4 D4 E4 F4 G4 A4 B4 C5','Lee y toca la escala completa de Do a Do.')]},
+{kind:'read',id:'duraciones',title:'Cuánto dura cada nota',desc:'Redonda, blanca, negra y corchea.',steps:[
+  {mode:'any',show:'C5:4',text:'La <b>redonda</b> (círculo vacío, sin palito) dura <b>4 tiempos</b>.'},
+  {mode:'any',show:'C5:2',text:'La <b>blanca</b> (vacía, con palito) dura <b>2 tiempos</b>.'},
+  {mode:'any',show:'C5:1',text:'La <b>negra</b> (rellena, con palito) dura <b>1 tiempo</b>.'},
+  {mode:'any',show:'C5:.5 C5:.5',text:'La <b>corchea</b> (con banderita) dura <b>medio tiempo</b>: caben dos en un tiempo.'},
+  {mode:'seq',mel:'C4:2 E4:2 G4:2 C5:1 G4:1 E4:1 C4:1',text:'Toca estas notas fijándote en cómo se ven. Pulsa <b>▶ Escuchar</b> para oír cuánto dura cada una.'}]},
+{kind:'read',id:'leer1',title:'Lee: Oda a la alegría',desc:'La misma melodía, ahora solo con partitura.',steps:[
+  rq('E4 E4 F4 G4 G4 F4 E4 D4','Primera frase. Sin nombres ni teclas iluminadas: ¡lee la partitura!'),
+  rq('C4 C4 D4 E4 D4:1.5 C4:.5 C4:2','Segunda frase. Fíjate en el puntito: alarga la nota la mitad.')]},
+{kind:'read',id:'leer2',title:'Lee: Cumpleaños feliz',desc:'Con corcheas y saltos más grandes.',steps:[
+  rq('G4:.75 G4:.25 A4 G4 C5 B4:2','Primera línea.'),
+  rq('G4:.75 G4:.25 A4 G4 D5 C5:2','Segunda línea.')]},
+{kind:'read',id:'leer3',title:'Lee: Para Elisa',desc:'Con sostenidos (♯). Nivel desafío.',steps:[
+  rq('E5:.5 D#5:.5 E5:.5 D#5:.5 E5:.5 B4:.5 D5:.5 C5:.5 A4:1.5','El símbolo <b>♯</b> delante de una nota significa tocar la tecla negra de su derecha.')]}
+];
+const RSTAGES=[
+  ['Etapa 1 · El pentagrama',['pentagrama','lineas','espacios']],
+  ['Etapa 2 · Más notas y ritmo',['bajo','duraciones']],
+  ['Etapa 3 · Lee y toca',['leer1','leer2','leer3']]];
+let LESSONS=BASE.concat(RBASE);
 function loadCustom(){
   const c=store.get().custom||[];
-  LESSONS=BASE.concat(c.map((s,i)=>({custom:true,id:'c'+s.t+i,title:s.t,desc:'Mi canción · '+(s.m==='chord'?'acordes':'notas'),
+  LESSONS=BASE.concat(RBASE,c.map((s,i)=>({custom:true,id:'c'+s.t+i,title:s.t,desc:'Mi canción · '+(s.m==='chord'?'acordes':'notas'),
     steps:s.l.map((ln,k)=>s.m==='chord'
       ?{mode:'chord',mel:ln,text:'Acorde '+(k+1)+': <b>'+ln.split(/\s+/).map(es).join(' + ')+'</b>. Tócalas juntas.'}
       :{mode:'seq',mel:ln,text:'Frase '+(k+1)+' de ${s.l.length}'.replace('${s.l.length}',s.l.length)+'. Sigue las teclas rosadas.'})})));
@@ -365,22 +457,28 @@ const STAGES=[
   ['Etapa 3 · Canciones y acordes',['cumple','acordes']],
   ['Etapa 4 · Desafío',['elisa']],
   ['Etapa 5 · Canciones que te gustan',['bmtl','crimen']]];
-function updateDock(){$('#dock').style.display=(tab==='free'||(tab==='lessons'&&L&&!L.done))?'':'none'}
+function updateDock(){$('#dock').style.display=(tab==='free'||((tab==='lessons'||tab==='read')&&L&&!L.done))?'':'none'}
+const kindOf=l=>l.kind||'play';
 function unlocked(i){
   const st=store.get(),p=st.p||{},l=LESSONS[i];
   if(st.all||l.custom||i===0)return true;
+  if(kindOf(l)==='read'){const list=LESSONS.filter(x=>x.kind==='read'),j=list.indexOf(l);return j===0||!!p[list[j-1].id]}
   if(l.id==='bmtl'||l.id==='crimen')return !!p.acordes;
   return !!p[LESSONS[i-1].id];
 }
-function showLessons(){
+function showLessons(){showPath('play')}
+function showRead(){showPath('read')}
+function showPath(kind){
   L=null;clearTargets();stopDemo();updateDock();
   const st=store.get(),p=st.p||{};
-  const stages=STAGES.concat(LESSONS.some(l=>l.custom)?[['Mis canciones',LESSONS.filter(l=>l.custom).map(l=>l.id)]]:[]);
-  const nextI=LESSONS.findIndex((l,i)=>!l.custom&&unlocked(i)&&!p[l.id]);
-  $('#view').innerHTML='<p style="color:var(--mut)">Tu itinerario: avanza en orden y desbloquea cada lección al terminar la anterior. Cada una da hasta 3 estrellas.</p><div class="path">'+
+  const stages=kind==='read'?RSTAGES:STAGES.concat(LESSONS.some(l=>l.custom)?[['Mis canciones',LESSONS.filter(l=>l.custom).map(l=>l.id)]]:[]);
+  const nextI=LESSONS.findIndex((l,i)=>kindOf(l)===kind&&!l.custom&&unlocked(i)&&!p[l.id]);
+  const intro=kind==='read'?'Aprende a leer partituras paso a paso: primero reconoces las notas en el pentagrama y luego las tocas.':'Tu itinerario: avanza en orden y desbloquea cada lección al terminar la anterior. Cada una da hasta 3 estrellas.';
+  const klist=LESSONS.filter(l=>kindOf(l)===kind);
+  $('#view').innerHTML='<p style="color:var(--mut)">'+intro+'</p><div class="path">'+
     stages.map(([t,ids])=>`<div class="stage"><h2>${t}</h2>`+ids.map(id=>{
       const i=LESSONS.findIndex(l=>l.id===id),l=LESSONS[i],s=p[id]||0,ok=unlocked(i);
-      const dot=!ok?'🔒':s?'✓':i+1;
+      const dot=!ok?'🔒':s?'✓':klist.indexOf(l)+1;
       return `<div class="lnode ${ok?'':'lock'} ${i===nextI?'now':''} ${s?'done':''}"><span class="dot">${dot}</span>
         <div class="card lcard" ${ok?`data-open="${i}"`:''}><h3>${l.title}${i===nextI?' <span class="badge">Continúa aquí</span>':''}</h3><p>${ok?l.desc:'Termina la lección anterior para desbloquearla.'}</p>${ok?`<div class="stars">${stars(s)}</div>`:''}</div></div>`}).join('')+'</div>').join('')+
     `</div><p style="text-align:center"><button class="btn ghost" data-act="unlockall">${st.all?'🔒 Volver a bloquear lecciones':'🔓 Desbloquear todas las lecciones'}</button></p>`;
@@ -413,13 +511,16 @@ function renderLesson(){
   $('#view').innerHTML=`<div class="card" id="lcard">
     <div class="row" style="margin:0;justify-content:space-between"><button class="btn ghost" data-act="back">← Lecciones</button><b>Lección ${L.i+1} · ${lesson.title}</b></div>
     <div class="dots" style="margin-top:14px">${dots}</div>
-    <p class="stepText">${s.text}</p>${chips}
+    <p class="stepText">${s.text}</p>${stepStaff(s)}${chips}
     <div class="row">
+      ${s.mode==='any'?'<button class="btn pri" data-act="cont">Continuar →</button>':''}
       ${(s.mode==='any'||s.quiz)?'':'<button class="btn pri" data-act="demo">▶ Escuchar</button>'}
       ${s.quiz?'<button class="btn" data-act="hint">💡 Pista</button>':''}
       ${s.mode==='seq'&&!s.quiz?'<label>🐢 <input type="range" id="tempo" min="45" max="140" value="'+tempo+'"> 🐇</label>':''}
     </div></div>`;
   const t=$('#tempo');if(t)t.oninput=e=>tempo=+e.target.value;
+  const sw=document.querySelector('.staffwrap');
+  if(sw&&+sw.dataset.cx)sw.scrollLeft=Math.max(0,+sw.dataset.cx-sw.clientWidth/2);
   refreshTargets();
 }
 function stepDone(){
@@ -431,12 +532,13 @@ function stepDone(){
     else finishLesson();
   },650);
 }
+function nextOf(i){for(let j=i+1;j<LESSONS.length;j++)if(kindOf(LESSONS[j])===kindOf(LESSONS[i]))return j;return -1}
 function finishLesson(){
   L.done=true;updateDock();const lesson=LESSONS[L.i];
   const n=L.mist===0?3:L.mist<=4?2:1;
   const st=store.get();st.p=st.p||{};st.p[lesson.id]=Math.max(st.p[lesson.id]||0,n);store.set(st);updateXP();
   const msgs=['Terminaste, ¡sigue practicando!','¡Muy bien!','¡Perfecto, sin errores!'];
-  const next=L.i<LESSONS.length-1;
+  const next=nextOf(L.i)>=0;
   $('#view').innerHTML=`<div class="card overlay"><div class="stars">${stars(n)}</div><h2>${msgs[n-1]}</h2>
     <p style="color:var(--mut)">Errores: ${L.mist}. ${n<3?'Repite la lección para conseguir las 3 estrellas.':'Lección dominada.'}</p>
     <div class="row" style="justify-content:center"><button class="btn" data-act="again">↻ Repetir</button>${next?'<button class="btn pri" data-act="next">Siguiente lección →</button>':''}<button class="btn ghost" data-act="back">Lecciones</button></div></div>`;
@@ -450,7 +552,7 @@ function wrong(note){
 function lessonNote(note){
   if(!L||L.done)return;
   const s=curStep();
-  if(s.mode==='any'){flash(note,'good');stepDone();return}
+  if(s.mode==='any'){flash(note,'good');if(!s.show)stepDone();return}
   const mel=parse(s.mel);
   if(s.mode==='seq'){
     if(matches(mel[L.idx].n,note)){
@@ -519,7 +621,7 @@ function onNote(note){
 }
 function setTab(t){
   tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ({lessons:showLessons,ear:showEar,free:showFree,mine:showMine})[t]();
+  ({lessons:showLessons,read:showRead,ear:showEar,free:showFree,mine:showMine})[t]();
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 $('#view').addEventListener('click',e=>{
@@ -530,9 +632,10 @@ $('#view').addEventListener('click',e=>{
     case'unlockall':{const s2=store.get();s2.all=!s2.all;store.set(s2);showLessons();break}
     case'savesong':saveSong();break;
     case'delsong':{const st=store.get();st.custom.splice(+a.dataset.i,1);store.set(st);loadCustom();updateXP();showMine();break}
-    case'back':showLessons();break;
+    case'back':showPath(tab==='read'?'read':'play');break;
     case'again':openLesson(L.i);break;
-    case'next':openLesson(L.i+1);break;
+    case'next':openLesson(nextOf(L.i));break;
+    case'cont':if(L&&!L.done)stepDone();break;
     case'demo':playDemo(curStep(),tempo);break;
     case'hint':L.hint=true;refreshTargets();break;
     case'earplay':playOne(ear.cur+'4');break;
@@ -540,7 +643,7 @@ $('#view').addEventListener('click',e=>{
   }
 });
 /* ───────── Actualizaciones ───────── */
-const APP_VERSION='1.1',REPO='Gonzyla/pianolab-android';
+const APP_VERSION='1.2',REPO='Gonzyla/pianolab-android';
 let updUrl=null;
 const vnum=v=>String(v).replace(/^v/,'').split('.').map(Number);
 function newer(a,b){a=vnum(a);b=vnum(b);for(let i=0;i<3;i++){const d=(a[i]||0)-(b[i]||0);if(d)return d>0}return false}
